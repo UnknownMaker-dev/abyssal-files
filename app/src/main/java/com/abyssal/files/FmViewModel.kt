@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -58,6 +59,8 @@ class FmViewModel(app: Application) : AndroidViewModel(app) {
     var sortReversed by mutableStateOf(prefs.sortReversed); private set
     var viewMode by mutableStateOf(prefs.viewMode); private set
     var viewSize by mutableStateOf(prefs.viewSize); private set
+    /** Category lists include the SD card's files. */
+    var categorySd by mutableStateOf(prefs.categorySd); private set
     var busy by mutableStateOf(false); private set
     var message by mutableStateOf<String?>(null)
     var favorites by mutableStateOf(prefs.favorites); private set
@@ -461,7 +464,8 @@ class FmViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh() {
-        val s = screen; val d = dir; val hidden = showHidden; val so = sort; val rev = sortReversed; val vols = volumes
+        val s = screen; val d = dir; val hidden = showHidden; val so = sort; val rev = sortReversed
+        val vols = volumes.filter { categorySd || !it.removable }
         job?.cancel()
         job = viewModelScope.launch {
             busy = true
@@ -525,6 +529,14 @@ class FmViewModel(app: Application) : AndroidViewModel(app) {
         changeViewSize(all[(viewSize.ordinal + step).coerceIn(0, all.lastIndex)])
     }
 
+
+    val hasSdCard: Boolean get() = volumes.any { it.removable }
+
+    fun toggleCategorySd() {
+        categorySd = !categorySd; prefs.categorySd = categorySd
+        message = if (categorySd) "Showing SD card files" else "SD card files hidden"
+        refresh()
+    }
 
     fun toggleHidden() { showHidden = !showHidden; prefs.showHidden = showHidden; refresh(); rerunSearch() }
 
@@ -726,6 +738,70 @@ class FmViewModel(app: Application) : AndroidViewModel(app) {
         if (cut && !existing.exists() && sd.rootOf(f) == sd.rootOf(target) && sd.needsSaf(f) && sd.move(f, target)) return
         val placed = if (sd.needsSaf(target)) deliver(f, target, f.name, policy) else FileOps.copy(f, target, policy)
         if (cut && placed != null) deleteFile(f)
+    }
+
+    // ---- randomize names ----
+    /** [total] 0 = still reading the files. */
+    class RandomizeProgress(val name: String, val done: Int, val total: Int, val started: Long)
+
+    var randomizing by mutableStateOf<RandomizeProgress?>(null); private set
+    private var randomizeJob: Job? = null
+    private var vanillaPaths: Set<String>? = null
+
+    fun canRandomize(item: FileItem) = item.isDir || item.ext in setOf("zip", "mcpack", "mcaddon")
+
+    /** Makes "<name>_random.<ext>" next to [item] (a pack folder or archive) with scrambled file names. */
+    fun randomize(item: FileItem) {
+        val src = File(item.path)
+        val parent = src.parentFile ?: return
+        withSd(parent) { randomizeNow(src, parent) }
+    }
+
+    private fun randomizeNow(src: File, parent: File) {
+        if (randomizeJob?.isActive == true) return
+        selected = emptySet()
+        val app = getApplication<Application>()
+        val ext = if (src.isDirectory) "zip" else src.extension.lowercase()
+        val name = (if (src.isDirectory) src.name else src.nameWithoutExtension) + "_random.$ext"
+        val started = System.currentTimeMillis()
+        randomizing = RandomizeProgress(src.name, 0, 0, started)
+        randomizeJob = viewModelScope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) {
+                    val tmpDir = if (sd.needsSaf(parent)) scratch("random") else null
+                    val out = if (tmpDir != null) File(tmpDir, name) else FileOps.unique(parent, name, false)
+                    runCatching {
+                        val vanilla = vanillaPaths ?: Randomizer.loadVanilla { app.assets.open("randomizer/vanilla_paths.txt") }
+                            .also { vanillaPaths = it }
+                        var last = 0L
+                        val res = out.outputStream().buffered().use { o ->
+                            Randomizer.run(src, o, vanilla) { done, total ->
+                                val now = System.currentTimeMillis()
+                                if (now - last > 80 || done == total) { last = now; randomizing = RandomizeProgress(src.name, done, total, started) }
+                                isActive
+                            }
+                        }
+                        (if (tmpDir != null) deliver(out, parent) ?: out else out) to res
+                    }.also { if (it.isFailure) out.delete(); tmpDir?.deleteRecursively() }
+                }
+                message = r.fold(
+                    { (f, res) ->
+                        if (res.renamed == 0) "Created ${f.name}, but no file could be renamed safely"
+                        else "Created ${f.name}: ${res.renamed} names scrambled, ${res.kept} kept"
+                    },
+                    { if (it is Randomizer.Cancelled) "Cancelled" else "Randomize failed: ${it.message}" },
+                )
+            } finally {
+                randomizing = null
+                refresh()
+            }
+        }
+    }
+
+    fun cancelRandomize() {
+        randomizeJob?.cancel()
+        randomizing = null
+        message = "Cancelled"
     }
 
     // ---- file operations ----

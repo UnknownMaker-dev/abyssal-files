@@ -9,11 +9,17 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
 import android.media.MediaPlayer
 import android.os.Build
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -45,6 +51,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -131,6 +139,55 @@ private sealed interface Loaded {
     data object Loading : Loaded
     data object Failed : Loaded
     data class Ok(val bmp: ImageBitmap) : Loaded
+    /** GIF / animated WebP, played on Android 9+. */
+    class Anim(val d: AnimatedImageDrawable) : Loaded
+}
+
+private val ANIMATED = setOf("gif", "webp")
+
+/** An animated image, or null when it's a still one (or Android is older than 9). */
+private fun decodeAnimated(path: String): AnimatedImageDrawable? {
+    if (Build.VERSION.SDK_INT < 28 || path.substringAfterLast('.').lowercase() !in ANIMATED) return null
+    return runCatching {
+        val d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(File(path))) { dec, info, _ ->
+            val w = info.size.width; val h = info.size.height
+            val m = maxOf(w, h)
+            if (m > 2560) dec.setTargetSize((w * 2560L / m).toInt().coerceAtLeast(1), (h * 2560L / m).toInt().coerceAtLeast(1))
+        }
+        (d as? AnimatedImageDrawable)?.apply { repeatCount = AnimatedImageDrawable.REPEAT_INFINITE }
+    }.getOrNull()
+}
+
+/** Draws [d] fitted to the space, playing while it's on screen. */
+@Composable
+private fun AnimatedImage(d: Drawable, modifier: Modifier) {
+    var frame by remember { mutableIntStateOf(0) }
+    DisposableEffect(d) {
+        val handler = Handler(Looper.getMainLooper())
+        // The drawable only keeps a weak reference to its callback: this effect holds it
+        val cb = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) { frame++ }
+            override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) { handler.postAtTime(what, who, `when`) }
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) { handler.removeCallbacks(what, who) }
+        }
+        d.callback = cb
+        (d as? android.graphics.drawable.Animatable)?.start()
+        onDispose {
+            (d as? android.graphics.drawable.Animatable)?.stop()
+            d.callback = null
+            handler.removeCallbacksAndMessages(d)
+        }
+    }
+    Canvas(modifier) {
+        frame // redraw on each frame the drawable asks for
+        val iw = d.intrinsicWidth.coerceAtLeast(1).toFloat()
+        val ih = d.intrinsicHeight.coerceAtLeast(1).toFloat()
+        val s = minOf(size.width / iw, size.height / ih)
+        val w = iw * s; val h = ih * s
+        val l = (size.width - w) / 2; val t = (size.height - h) / 2
+        d.setBounds(l.toInt(), t.toInt(), (l + w).toInt(), (t + h).toInt())
+        drawIntoCanvas { d.draw(it.nativeCanvas) }
+    }
 }
 
 /** Decodes at most ~2560 px on the long side, rotated per EXIF. */
@@ -188,7 +245,9 @@ fun ImageViewer(v: Viewer.Images, vm: FmViewModel, onDlg: (Dlg) -> Unit) {
 @Composable
 private fun ZoomableImage(path: String, onTap: () -> Unit) {
     val state by produceState<Loaded>(Loaded.Loading, path) {
-        value = withContext(Dispatchers.IO) { decodeForScreen(path) }?.let { Loaded.Ok(it) } ?: Loaded.Failed
+        value = withContext(Dispatchers.IO) {
+            decodeAnimated(path)?.let { Loaded.Anim(it) } ?: decodeForScreen(path)?.let { Loaded.Ok(it) } ?: Loaded.Failed
+        }
     }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -240,6 +299,12 @@ private fun ZoomableImage(path: String, onTap: () -> Unit) {
                     scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
                 },
                 contentScale = ContentScale.Fit,
+            )
+            is Loaded.Anim -> AnimatedImage(
+                s.d,
+                Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
+                },
             )
         }
     }

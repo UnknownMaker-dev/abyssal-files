@@ -11,8 +11,8 @@ android {
         applicationId = "com.abyssal.files"
         minSdk = 24
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.9-beta.7"
+        versionCode = 21
+        versionName = "1.9-beta.8"
     }
     buildTypes {
         release {

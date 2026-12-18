@@ -84,6 +84,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("bedrockMode", false)
         set(v) = sp.edit().putBoolean("bedrockMode", v).apply()
 
+    /** Category lists (Images, Videos…) include files on the SD card. */
+    var categorySd: Boolean
+        get() = sp.getBoolean("categorySd", true)
+        set(v) = sp.edit().putBoolean("categorySd", v).apply()
+
     var favorites: List<String>
         get() = list("favorites")
         set(v) = putList("favorites", v)

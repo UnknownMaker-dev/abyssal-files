@@ -15,18 +15,20 @@ Created by Jh0nzxx and Unknown Maker
 
 ## Features
 - Bottom bar on every screen: Home, Favorites, History
-- Home: internal storage + SD card / USB drives (same GB numbers as Android's Settings), favorites, categories, recent folders, quick access
+- Home: internal storage + SD card / USB drives (same GB numbers as Android's Settings), favorites, categories, quick access (visited folders are in History)
 - Images and Videos open as a gallery: one album per folder (cover = newest item, name, count, SD badge); tap an album for a thumbnail grid, long-press an album to open its folder
 - The other categories (Audio, Documents, …) are grouped by the folder that holds the files
+- Categories have an SD card button in the top bar: tap it to leave the card's files out of the list (crossed out) or bring them back; the choice is remembered
 - **List or grid view** (button in the top bar, ⋮ menu or Settings → View) in 4 sizes (S, M, L, XL); pinch with two fingers to resize. The size also applies to photo grids and albums
 - Search looks through the current folder **and all its subfolders**
 - Sort by name, date, size or type, in either direction (newest/oldest first, A→Z/Z→A…). **Each folder (and each category) keeps its own order**; folders you never sorted use the default, which ⋮ → *Use this order as default* changes
 - Date and time on every row; **Properties** with size, contents, path, access, dimensions, duration…
 - Photo and video thumbnails
-- Built-in image viewer: swipe through the folder/album, pinch or double-tap to zoom, share, open with, properties, delete
+- Built-in image viewer: swipe through the folder/album, pinch or double-tap to zoom, share, open with, properties, delete. **GIFs and animated WebP play** (Android 9+)
 - Built-in video player: play/pause, seek bar, double-tap the sides for ±10 s, previous/next video, speed (0.5×–2×), rotate to landscape, full screen; pauses when the app goes to the background
 - Archive browser: tap a .zip / .jar / .mcpack / .mcaddon / .mcworld / .mctemplate to look inside without extracting; files open straight from it (images, videos, audio, text, nested archives)
 - Copy, cut/paste (asks Overwrite / Rename / Skip when a name is already taken), rename (with one-tap extension buttons: .mcpack, .mcaddon, .zip, .txt, .json, .js), delete, zip, share, open with
+- **Randomize file names** (long-press a pack folder, .zip, .mcpack or .mcaddon → ⋮): makes `name_random.<ext>` next to it with scrambled file names (letters shuffled, some turned into numbers) and rewrites the paths inside the pack's JSON so it keeps working. Names the game looks up stay as they are: essential files (manifest.json, blocks.json, loading_messages.json, terrain_texture.json, sound_definitions.json…), .txt and .lang, scripts, functions, structures, texture sets and their images, folders, and textures that replace vanilla ones. A window shows the percentage and the time left, with **Cancel**
 - Lists remember where you were: back from a file, a viewer or a subfolder lands on the same spot
 - Extract (.zip, .mcpack, .mcaddon, .mcworld, .jar…) from the archive browser's **Extract** button or by long-pressing the archive: **here** (next to the archive), **to "name/"** (new folder) or **to…** (pick any folder); long-press an item inside an archive to extract just that file or folder. When something with the same name is already there, a dialog asks what to do: **Overwrite** (folders are merged), **Rename** (the new one becomes "name (1)") or **Skip**, with "do the same for the others" when there are several. Extracting a whole .mcaddon also unpacks the .mcpack/.mcworld files inside it into folders
 - Built-in code editor (IDE-style):

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -325,4 +326,54 @@ private fun PickerRow(icon: String, name: String, onClick: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Text(name, color = Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** Randomizing file names: how far along, how long is left, and a way to stop. */
+@Composable
+fun RandomizeDialog(p: FmViewModel.RandomizeProgress, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        containerColor = Panel2,
+        title = { Text("Randomizing names", fontSize = 17.sp) },
+        text = {
+            Column {
+                Text(p.name, color = Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(14.dp))
+                val f = if (p.total > 0) p.done / p.total.toFloat() else 0f
+                if (p.total == 0) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent, trackColor = Panel)
+                } else {
+                    LinearProgressIndicator(
+                        progress = { f }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = Panel,
+                        drawStopIndicator = {},
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (p.total == 0) "Reading the files…" else "${(f * 100).toInt()}%",
+                        color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                    )
+                    if (p.total > 0) {
+                        val elapsed = System.currentTimeMillis() - p.started
+                        Text(
+                            when {
+                                p.done >= p.total -> "Finishing…"
+                                p.done * 50 < p.total || elapsed < 1500 -> "Calculating time left…"
+                                else -> "About ${fmtLeft(elapsed * (p.total - p.done) / p.done)} left"
+                            },
+                            color = Dim, fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onCancel) { Text("Cancel", color = Danger) } },
+    )
+}
+
+private fun fmtLeft(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(1)
+    return if (s < 60) "$s s" else "${s / 60} min ${s % 60} s"
 }

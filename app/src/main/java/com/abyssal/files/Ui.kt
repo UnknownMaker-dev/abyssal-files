@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -114,6 +115,7 @@ fun FileManagerApp(vm: FmViewModel) {
     if (vm.updateDialog) UpdateDialog(vm)
     CrashDialogs(vm)
     vm.conflictAsk?.let { ConflictDialog(it, vm::answerConflict, vm::cancelConflicts) }
+    vm.randomizing?.let { RandomizeDialog(it, vm::cancelRandomize) }
 
     // SD card: explain, then Android's "allow access" screen
     val sdLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -230,20 +232,6 @@ fun HomeScreen(vm: FmViewModel) {
                         Text(c.title, fontSize = 13.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-            }
-        }
-
-        if (vm.history.isNotEmpty()) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel("Recent folders", Modifier.weight(1f))
-                    TextButton({ vm.openHistory() }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                        Text("See all", fontSize = 12.sp)
-                    }
-                }
-            }
-            items(vm.history.take(4), key = { "rec:$it" }) { p ->
-                FolderCard(vm.displayName(p), vm.displayPath(p), onClick = { vm.openDir(File(p)) }, path = p)
             }
         }
 
@@ -581,6 +569,18 @@ private fun BrowserTopBar(vm: FmViewModel, onDlg: (Dlg) -> Unit) {
         if (vm.query == null) {
             IconButton(onClick = { vm.search("") }, Modifier.size(44.dp)) { Icon(Icons.Default.Search, "Search", tint = Ink) }
             val cat = vm.screen as? Screen.Category
+            if (cat != null && vm.hasSdCard) {
+                IconButton(onClick = { vm.toggleCategorySd() }, Modifier.size(44.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        PixIcon(
+                            "sdcard", 24.dp, Modifier.alpha(if (vm.categorySd) 1f else 0.35f),
+                            contentDescription = if (vm.categorySd) "Hide SD card files" else "Show SD card files",
+                        )
+                        // Crossed out while the card's files are left out
+                        if (!vm.categorySd) Box(Modifier.size(width = 28.dp, height = 2.dp).graphicsLayer { rotationZ = -45f }.background(Danger))
+                    }
+                }
+            }
             if (cat == null || !cat.albums) {
                 val grid = vm.viewMode == ViewMode.GRID
                 IconButton(onClick = { vm.changeViewMode(if (grid) ViewMode.LIST else ViewMode.GRID) }, Modifier.size(44.dp)) {
@@ -836,6 +836,9 @@ private fun ActionBar(vm: FmViewModel, ctx: Context, onDlg: (Dlg) -> Unit) {
                     MenuItem("Rename") { onDlg(Dlg.Rename(archive)); more = false }
                 }
                 MenuItem("Compress to zip") { onDlg(Dlg.ZipName); more = false }
+                if (one != null && vm.canRandomize(one)) {
+                    MenuItem("Randomize file names") { vm.randomize(one); more = false }
+                }
                 if (vm.selectedItems.any { it.isDir || it.ext in setOf("mcpack", "mcaddon", "zip") }) {
                     MenuItem("Compile to brarchive") { onDlg(Dlg.CompileName); more = false }
                 }
